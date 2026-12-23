@@ -26,6 +26,12 @@ test('getParams: short form with file, decoded', () => {
   assert.deepEqual({ ...sb.getParams() }, { repo: 'my-repo', file: 'docs/main.js' });
 });
 
+test('getParams: short form keeps readable path slashes', () => {
+  const sb = createSandbox();
+  sb.window.location.search = '?my-repo/assets/css/global.css';
+  assert.deepEqual({ ...sb.getParams() }, { repo: 'my-repo', file: 'assets/css/global.css' });
+});
+
 test('getParams: long form query pairs', () => {
   const sb = createSandbox();
   sb.window.location.search = '?q=hello&lang=javascript';
@@ -70,6 +76,22 @@ test('getLangForExtension: maps extension, falls back to raw ext', () => {
   assert.equal(sb.getLangForExtension('a.js'), 'javascript');
   assert.equal(sb.getLangForExtension('a.xyz'), 'xyz');
   assert.equal(sb.getLangForExtension('noext'), '');
+});
+
+test('isImageFile: detects image extensions case-insensitively', () => {
+  const sb = createSandbox();
+  assert.equal(sb.isImageFile('assets/logo.PNG'), true);
+  assert.equal(sb.isImageFile('photo.jpeg'), true);
+  assert.equal(sb.isImageFile('icon.svg'), true);
+  assert.equal(sb.isImageFile('app.js'), false);
+  assert.equal(sb.isImageFile('noext'), false);
+});
+
+test('encodePathSegments: keeps slashes but encodes each segment', () => {
+  const sb = createSandbox();
+  assert.equal(sb.encodePathSegments('assets/css/global.css'), 'assets/css/global.css');
+  assert.equal(sb.encodePathSegments('my folder/a#b.png'), 'my%20folder/a%23b.png');
+  assert.equal(sb.encodePathSegments('a\\b.txt'), 'a/b.txt');
 });
 
 test('isRepoShown: allowlist wins over blocklist', () => {

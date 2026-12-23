@@ -567,6 +567,262 @@ h1 a:hover, h2 a:hover, h3 a:hover {
   font-size: 0.75rem;
 }
 
+/* ── File tree ──────────────────────────────────────────────── */
+
+.repo-tree-layout > aside#file-tree {
+  position: fixed;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 310px;
+  max-width: 86vw;
+  height: 100vh;
+  height: 100dvh;
+  overflow: auto;
+  overscroll-behavior: contain;
+  z-index: 1000;
+  box-sizing: border-box;
+  padding: 0;
+  border-right: 4px ridge var(--neon-pink);
+  background: var(--neon-panel);
+  color: var(--neon-text);
+  font-family: var(--sans);
+  font-size: 0.82rem;
+  line-height: 1.45;
+  box-shadow: 4px 0 20px #ff00ff44, 4px 0 40px #00ffff22;
+  transform: translateX(-105%);
+  visibility: hidden;
+  pointer-events: none;
+  transition: transform 0.2s ease, visibility 0.2s ease;
+}
+
+.repo-tree-layout.tree-open > aside#file-tree {
+  transform: translateX(0);
+  visibility: visible;
+  pointer-events: auto;
+}
+
+.repo-tree-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: nowrap;
+  margin: 8px 0 12px;
+}
+
+.repo-tree-toolbar > #repo-filepath {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+#file-tree-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 10px;
+  padding: 6px 14px;
+  border: 3px ridge var(--neon-orange);
+  border-radius: 0;
+  background: linear-gradient(135deg, #ff00ff22, #00ffff22);
+  color: var(--neon-yellow);
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: bold;
+  font-family: var(--sans);
+  text-shadow: 1px 1px 2px #000;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+#file-tree-toggle:hover {
+  border-color: var(--neon-yellow);
+  color: var(--neon-red);
+  background: #330000;
+}
+
+#file-tree-toggle:active {
+  position: relative;
+  top: 1px;
+  left: 1px;
+}
+
+#file-tree-toggle:focus-visible,
+.file-tree-close:focus-visible,
+.file-tree-dir:focus-visible,
+.file-tree-file:focus-visible,
+.file-tree-load:focus-visible {
+  outline: 2px solid var(--neon-cyan);
+  outline-offset: 2px;
+}
+
+.repo-tree-toolbar #file-tree-toggle {
+  margin: 0;
+  flex: none;
+}
+
+.file-tree-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 14px;
+  border-bottom: 3px ridge var(--neon-orange);
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--neon-soft);
+}
+
+.file-tree-title {
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--neon-yellow);
+  text-shadow: 1px 1px 0 var(--neon-pink);
+}
+
+.file-tree-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 2px ridge transparent;
+  border-radius: 0;
+  background: none;
+  color: var(--neon-cyan);
+  font: inherit;
+  font-size: 1.15rem;
+  font-weight: bold;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.file-tree-close:hover {
+  background: #330000;
+  color: var(--neon-yellow);
+  border-color: var(--neon-pink);
+}
+
+.file-tree-list {
+  list-style: none;
+  margin: 0;
+  padding: 6px 6px 12px;
+}
+
+.file-tree-list .file-tree-list {
+  padding: 0 0 0 14px;
+}
+
+.file-tree-children.collapsed {
+  display: none;
+}
+
+.file-tree-dir,
+.file-tree-file {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 30px;
+  padding: 4px 8px;
+  border: 0;
+  border-left: 3px solid transparent;
+  border-radius: 0;
+  background: none;
+  color: var(--neon-dim);
+  font-family: var(--mono);
+  font-size: 0.82rem;
+  line-height: 1.35;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+  transition: background 0.15s, color 0.15s, border-color 0.15s;
+}
+
+.file-tree-dir {
+  color: var(--neon-text);
+}
+
+.file-tree-dir:hover,
+.file-tree-file:hover {
+  background: rgba(0, 255, 255, 0.1);
+  color: var(--neon-yellow);
+  border-left-color: var(--neon-cyan);
+}
+
+.file-tree-file {
+  padding-left: calc(8px + 1.1em);
+}
+
+.file-tree-file.current {
+  font-weight: bold;
+  color: var(--neon-yellow);
+  background: var(--neon-soft);
+  border-left-color: var(--neon-pink);
+  text-shadow: 1px 1px 0 #000;
+}
+
+.file-tree-file.current:hover {
+  color: var(--neon-yellow);
+  background: #002222;
+}
+
+.file-tree-file.blocked {
+  opacity: 0.7;
+}
+
+.file-tree-caret {
+  display: inline-block;
+  flex: none;
+  width: 1.1em;
+  font-size: 0.8em;
+  color: var(--neon-cyan);
+}
+
+.file-tree-note {
+  margin: 10px 14px;
+  font-size: 0.8rem;
+  font-style: italic;
+  color: var(--neon-dim);
+}
+
+.file-tree-error {
+  color: var(--neon-red);
+  font-style: normal;
+}
+
+.file-tree-load {
+  display: inline-block;
+  margin: 0 14px 12px;
+  padding: 5px 12px;
+  border: 3px ridge var(--neon-orange);
+  border-radius: 0;
+  background: linear-gradient(135deg, #ff00ff22, #00ffff22);
+  color: var(--neon-yellow);
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: bold;
+  font-family: var(--sans);
+  text-shadow: 1px 1px 2px #000;
+  cursor: pointer;
+}
+
+.file-tree-load:hover {
+  border-color: var(--neon-yellow);
+  color: var(--neon-red);
+  background: #330000;
+}
+
+.file-tree-load:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
 /* ── Markdown Content ───────────────────────────────────────── */
 
 #markdown-content {

@@ -7,15 +7,19 @@
   <link rel="stylesheet" href="./style.css">
   <link rel="icon" href="./assets/imgs/noto-emoji/evergreen-tree.ico">
 
+  <style>
+    .hidden { display: none !important; }
+  </style>
+
   <!-- config and Repo Tree -->
   <script src="./repo-tree/config.js" defer></script>
-  <script src="https://cdn.jsdelivr.net/gh/KaioHSG/repo-tree@0.2.3/repo-tree.min.js" defer></script>
+  <script src="https://cdn.jsdelivr.net/gh/KaioHSG/repo-tree@0.2.4/repo-tree.min.js" defer></script>
 </head>
 <body>
 
   <!-- site header -->
   <div id="site-header">
-    <a href="." id="site-logo" title="Home">✏️ Architect’s Sketchbook</a>
+    <a href="." id="site-logo" title="Home">✏️ Repo Tree Sketchbook</a>
     <span id="site-subtitle">
       <a href="https://kaiohsg.dev" class="subtitle-author">KaioHSG.Dev</a>
       <span class="subtitle-sep" aria-hidden="true">·</span>
@@ -69,9 +73,15 @@
         </div>
       </div>
 
-      <p id="repo-filepath" class="hidden"></p>
+      <div class="repo-tree-toolbar">
+        <button type="button" id="file-tree-toggle" class="file-tree-toggle" aria-controls="file-tree" aria-expanded="false">☰ Files</button>
+        <spam id="repo-filepath" class="hidden"></spam>
+      </div>
 
-      <div id="markdown-content"></div>
+      <div class="repo-tree-layout">
+        <aside id="file-tree" class="file-tree" aria-label="Files"></aside>
+        <div id="markdown-content"></div>
+      </div>
 
       <div id="releases" class="hidden">
         <h3>
@@ -97,5 +107,32 @@
     <span>Repo Tree · <a href="https://github.com/KaioHSG/repo-tree">source</a></span>
     <span id="footer-rule"></span>
   </div>
+
+  <!-- 503 fallback when repo-tree.min.js (local or remote) is missing -->
+  <script>
+    (function() {
+      function show503() {
+        if (document.getElementById('repo-tree-503')) return;
+        document.title = '503 - Service Unavailable';
+        var overlay = document.createElement('div');
+        overlay.id = 'repo-tree-503';
+        overlay.setAttribute('role', 'alert');
+        overlay.innerHTML =
+          '<div class="fallback-card">' +
+            '<div class="error-illustration" aria-hidden="true">' +
+              '<span class="error-digit">503</span>' +
+            '</div>' +
+            '<h1 class="error-title">Service Unavailable</h1>' +
+            '<p class="error-message">Could not load <code>repo-tree.min.js</code> from the local or remote source. Please notify the site administrator.</p>' +
+            '<p><button type="button" class="error-compass fallback-retry" onclick="location.reload()"><span class="compass-needle" aria-hidden="true">↻</span> Try again</button></p>' +
+          '</div>';
+        document.body.appendChild(overlay);
+      }
+      window.repoTreeShow503 = show503;
+      function checkLoaded() { if (!window.__repoTreeLoaded) show503(); }
+      if (document.readyState === 'complete') checkLoaded();
+      else window.addEventListener('load', checkLoaded);
+    })();
+  </script>
 </body>
 </html>

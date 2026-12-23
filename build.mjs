@@ -11,10 +11,12 @@ const FILES = [
   'src/style.js',
   'src/helper.js',
   'src/utils.js',
+  'src/tree.js',
   'src/sanitize.js',
   'src/lang-loader.js',
   'src/renderer.js',
   'src/api.js',
+  'src/data.js',
   'src/app.js',
 ];
 
@@ -195,6 +197,31 @@ ${registers}
 }
 
 // ---------------------------------------------------------------------------
+// Build the standalone snapshot generator (Node 18+, dependency-free)
+// ---------------------------------------------------------------------------
+
+const SNAPSHOT_OUT = 'snapshot.min.mjs';
+
+async function buildSnapshot() {
+  const entry = path.join(__dirname, 'src/snapshot.mjs');
+  if (!existsSync(entry)) throw new Error('File not found: src/snapshot.mjs');
+
+  await build({
+    entryPoints: [entry],
+    bundle: true,
+    minify: true,
+    platform: 'node',
+    format: 'esm',
+    target: ['node18'],
+    legalComments: 'none',
+    outfile: SNAPSHOT_OUT,
+  });
+
+  const stat = readFileSync(SNAPSHOT_OUT, 'utf8');
+  console.log('Snapshot OK: snapshot.min.mjs (' + (stat.length / 1024).toFixed(1) + ' KB)');
+}
+
+// ---------------------------------------------------------------------------
 // Build lazy language modules (one self-contained file per language)
 // ---------------------------------------------------------------------------
 
@@ -271,7 +298,7 @@ async function buildStyles() {
 // URL in its copy-paste examples. They used to be bumped by hand on release.
 // ---------------------------------------------------------------------------
 
-const VERSION_PIN_RE = /(cdn\.jsdelivr\.net\/gh\/KaioHSG\/repo-tree@)[\d.]+(\/repo-tree\.min\.js)/g;
+const VERSION_PIN_RE = /(cdn\.jsdelivr\.net\/gh\/KaioHSG\/repo-tree@)[\d.]+(\/(?:repo-tree\.min\.js|snapshot\.min\.mjs))/g;
 const VERSION_PIN_FILES = ['template/index.html', 'pages/index.html', 'README.md'];
 
 function syncVersionPins() {
@@ -291,6 +318,7 @@ function syncVersionPins() {
 
 try {
   await buildCore();
+  await buildSnapshot();
   await buildLangModules();
   await buildStyles();
   syncVersionPins();

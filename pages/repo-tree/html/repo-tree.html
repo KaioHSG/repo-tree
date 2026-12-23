@@ -71,16 +71,22 @@
     </div>
   </div>
 
+  <div class="repo-tree-toolbar">
+    <button type="button" id="file-tree-toggle" class="file-tree-toggle" aria-controls="file-tree" aria-expanded="false">☰ Files</button>
+    <spam id="repo-filepath" class="hidden"></spam>
+  </div>
+
+  <div class="repo-tree-layout">
+    <aside id="file-tree" class="file-tree" aria-label="Files"></aside>
+    <div id="markdown-content"></div>
+  </div>
+
   <!-- CDN copy field -->
   <div id="cdn-field">
     <span>CDN</span>
     <input id="cdn-url" readonly>
     <button id="cdn-copy">copy</button>
   </div>
-
-  <p id="repo-filepath" class="hidden" style="font-family:monospace;font-size:0.78rem;color:#5a6678;padding:4px 10px;background:rgba(58,124,140,0.06);border:1px solid #3a7c8c;border-radius:3px;"></p>
-
-  <div id="markdown-content" style="padding:0;line-height:1.7;"></div>
 
   <div id="releases" class="hidden" style="margin-top:32px;border-top:2px solid #bcc6d4;padding-top:8px;">
     <h3><a id="release-heading" href="" style="font-size:1.1rem;font-weight:600;color:#1e2430;text-decoration:none;display:inline-block;margin-bottom:8px;">🏷️ Releases</a></h3>

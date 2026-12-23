@@ -4,10 +4,14 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Repo Tree</title>
-  
+
+  <style>
+    .hidden { display: none !important; }
+  </style>
+
   <!-- config and Repo Tree -->
   <script src="./repo-tree/config.js" defer></script>
-  <script src="https://cdn.jsdelivr.net/gh/KaioHSG/repo-tree@0.2.3/repo-tree.min.js" defer></script>
+  <script src="https://cdn.jsdelivr.net/gh/KaioHSG/repo-tree@0.2.4/repo-tree.min.js" defer></script>
 </head>
 <body>
   <div id="container">
@@ -56,9 +60,15 @@
         </div>
       </div>
 
-      <p id="repo-filepath" class="hidden"></p>
+      <div class="repo-tree-toolbar">
+        <button id="file-tree-toggle">☰ Files</button>
+        <spam id="repo-filepath" class="hidden"></spam>
+      </div>
 
-      <div id="markdown-content"></div>
+      <div class="repo-tree-layout">
+        <aside id="file-tree"></aside>
+        <div id="markdown-content"></div>
+      </div>
 
       <div id="releases" class="hidden">
         <h3>
@@ -79,5 +89,32 @@
       <p><a href=".">← Back to all repos</a></p>
     </div>
   </div>
+
+  <!-- 503 fallback when repo-tree.min.js (local or remote) is missing -->
+  <script>
+    (function() {
+      function show503() {
+        if (document.getElementById('repo-tree-503')) return;
+        document.title = 'Service Unavailable';
+        var overlay = document.createElement('div');
+        overlay.id = 'repo-tree-503';
+        overlay.setAttribute('role', 'alert');
+        overlay.style.cssText = 'position:fixed;inset:0;z-index:2147483647;background:#ffffff;';
+        overlay.innerHTML =
+          '<div>' +
+            '<h1>503</h1>' +
+            '<h2>Service Unavailable</h2>' +
+            '<p>Could not load <code>repo-tree.min.js</code> from the local or remote source.<br>' +
+            'Please notify the site administrator.</p>' +
+            '<p><button type="button" onclick="location.reload()">Try again</button></p>' +
+          '</div>';
+        document.body.appendChild(overlay);
+      }
+      window.repoTreeShow503 = show503;
+      function checkLoaded() { if (!window.__repoTreeLoaded) show503(); }
+      if (document.readyState === 'complete') checkLoaded();
+      else window.addEventListener('load', checkLoaded);
+    })();
+  </script>
 </body>
 </html>

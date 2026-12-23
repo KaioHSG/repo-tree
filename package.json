@@ -1,11 +1,12 @@
 {
   "name": "repo-tree",
-  "version": "0.2.3",
+  "version": "0.2.4",
   "description": "Repo Tree - GitHub repository browser as a self-contained library",
   "main": "repo-tree.min.js",
   "scripts": {
     "build": "node build.mjs",
-    "test": "node --test"
+    "test": "node --test",
+    "snapshot": "node snapshot.min.mjs --config pages/repo-tree/config.js --out pages/repo-tree/snapshot"
   },
   "keywords": [
     "github",

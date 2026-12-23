@@ -31,7 +31,7 @@ _ui.errorRepoNotFound = function(repo) {
 
 _config.highlightTheme = 'github';
 
-_config.allowedExtensions = ['.md', '.txt', '.markdown', '.js', '.css', '.html', '.json', '.yml', '.yaml', '.sh'];
+_config.allowedExtensions = [];
 
 _ui.fileNotFound = 'This blueprint page is missing.';
 _ui.openOnGitHub = 'View original on GitHub →';

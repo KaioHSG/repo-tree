@@ -42,4 +42,4 @@ _ui.repoCount = function(n, total) {
 };
 
 _config.highlightTheme = 'far';
-_config.allowedExtensions = ['.md', '.html', '.css', '.js', '.json', '.txt'];
+_config.allowedExtensions = [];

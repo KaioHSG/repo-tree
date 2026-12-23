@@ -27,8 +27,8 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add repo-tree.min.js highlights/
-          git commit -m "build: regenerate repo-tree.min.js + highlights for ${{ github.event.inputs.tag }}" || true
+          git add repo-tree.min.js snapshot.min.mjs highlights/
+          git commit -m "build: regenerate repo-tree.min.js + snapshot.min.mjs + highlights for ${{ github.event.inputs.tag }}" || true
           git push origin main || true
       - name: Tag & push
         run: |
@@ -48,3 +48,4 @@ jobs:
             Highlights.zip
             Repo-Tree-Template.zip
             repo-tree.min.js
+            snapshot.min.mjs

@@ -20,6 +20,7 @@ const SOURCES = [
   'template/repo-tree/config.js',
   'src/helper.js',
   'src/utils.js',
+  'src/tree.js',
   'src/sanitize.js',
   'src/renderer.js',
 ];
@@ -31,7 +32,8 @@ const EXPORTS = [
   'escapeHtml',
   'h', 'anchor', 'img',
   'getParams', 'isFileAllowed', 'isFileExcluded',
-  'getLangForExtension', 'isRepoShown',
+  'getLangForExtension', 'isImageFile', 'encodePathSegments', 'isRepoShown',
+  'normalizeTreePayload', 'buildFileTree',
   'isSafeUrl', 'sanitizeHtml',
   'createRenderer',
   'USER', 'RAW_BASE', 'CONFIG', 'SORT_OPTIONS', 'UI',

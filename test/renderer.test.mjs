@@ -29,14 +29,14 @@ test('link: relative .md resolves against the current directory', () => {
   sb.CONFIG.allowedExtensions = ['.md'];
   const r = sb.createRenderer('myrepo', 'main', 'docs/guide.md');
   assert.equal(r.link('other.md', null, 'Other'),
-    '<a href="./?myrepo/docs%2Fother.md">Other</a>');
+    '<a href="./?myrepo/docs/other.md">Other</a>');
 });
 
 test('link: .md anchor hash is preserved', () => {
   const sb = createSandbox();
   sb.CONFIG.allowedExtensions = ['.md'];
   const r = sb.createRenderer('myrepo', 'main', 'docs/guide.md');
-  assert.match(r.link('other.md#sec', null, 'o'), /href="\.\/\?myrepo\/docs%2Fother\.md#sec"/);
+  assert.match(r.link('other.md#sec', null, 'o'), /href="\.\/\?myrepo\/docs\/other\.md#sec"/);
 });
 
 test('link: disallowed extension falls back to the raw href', () => {

@@ -86,6 +86,25 @@ function getLangForExtension(path) {
   return CONFIG.extensionToLang[ext] || ext.substring(1);
 }
 
+const IMAGE_EXTENSIONS = [
+  '.png', '.jpg', '.jpeg', '.gif', '.webp', '.svg',
+  '.bmp', '.ico', '.avif', '.apng'
+];
+
+function isImageFile(path) {
+  if (!path) return false;
+  const dot = path.lastIndexOf('.');
+  if (dot === -1) return false;
+  return IMAGE_EXTENSIONS.includes(path.substring(dot).toLowerCase());
+}
+
+// Encode a repository path segment by segment so slashes stay readable in URLs.
+function encodePathSegments(path) {
+  if (!path) return '';
+  return String(path).replace(/\\/g, '/')
+    .split('/').map(encodeURIComponent).join('/');
+}
+
 function isRepoShown(name) {
   if (CONFIG.allowedRepos.length > 0) return CONFIG.allowedRepos.includes(name);
   if (CONFIG.excludeRepos.includes(name)) return false;
@@ -100,8 +119,14 @@ async function loadRepoCSS(repoName) {
   if (old) old.remove();
 
   const base = CONFIG.base || 'repo-tree/';
-  const stdResp = await fetch(base + 'css/' + encoded + '.std.css?t=' + Date.now());
-  if (stdResp.ok) {
+  // Fetch both candidates in parallel instead of waiting for a 404 on the
+  // standard theme before requesting the override. No cache-busting query:
+  // the browser can reuse these per-repo assets across visits.
+  const [stdResp, ovResp] = await Promise.all([
+    fetch(base + 'css/' + encoded + '.std.css').catch(() => null),
+    fetch(base + 'css/' + encoded + '.css').catch(() => null)
+  ]);
+  if (stdResp && stdResp.ok) {
     const txt = await stdResp.text();
     if (txt.trim()) {
       ['/assets/css/global.css', 'style.css'].forEach(href => {
@@ -116,8 +141,7 @@ async function loadRepoCSS(repoName) {
     }
   }
 
-  const ovResp = await fetch(base + 'css/' + encoded + '.css?t=' + Date.now());
-  if (ovResp.ok) {
+  if (ovResp && ovResp.ok) {
     const txt = await ovResp.text();
     if (txt.trim()) {
       const el = document.createElement('style');

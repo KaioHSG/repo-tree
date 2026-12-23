@@ -1,0 +1,74 @@
+name: Update Snapshot
+
+on:
+  schedule:
+    # Refresh the static demo snapshot once a day (UTC).
+    - cron: '17 5 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: snapshot
+  cancel-in-progress: false
+
+jobs:
+  snapshot:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      # Persist the generator checkpoint/last-run state across workflow runs.
+      # Cache keys are unique per run; restore-keys picks the latest saved one.
+      - name: Restore snapshot state
+        uses: actions/cache/restore@v4
+        with:
+          path: pages/repo-tree/snapshot.state
+          key: repo-tree-snapshot-state-${{ github.run_id }}
+          restore-keys: |
+            repo-tree-snapshot-state-
+
+      # The generator is dependency-free: no npm install / npm test needed.
+      # --max-wait lets it sleep through a normal hourly rate-limit reset;
+      # longer waits save a checkpoint and return so a later run resumes.
+      - name: Generate snapshot
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          mkdir -p pages/repo-tree/snapshot.state
+          node snapshot.min.mjs --config pages/repo-tree/config.js --out pages/repo-tree/snapshot --max-wait 3900
+
+      - name: Save snapshot state
+        if: always() && hashFiles('pages/repo-tree/snapshot.state/**') != ''
+        uses: actions/cache/save@v4
+        with:
+          path: pages/repo-tree/snapshot.state
+          key: repo-tree-snapshot-state-${{ github.run_id }}
+
+      - name: Commit snapshot
+        id: commit
+        run: |
+          if [ -z "$(git status --porcelain -- pages/repo-tree/snapshot)" ]; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            echo "Snapshot unchanged."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add pages/repo-tree/snapshot
+          git commit -m "chore(snapshot): refresh repo snapshot [skip ci]"
+          git push origin HEAD:main
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+
+      # Snapshot-only commits skip CI. Ask the existing Pages workflow to deploy
+      # the refreshed pages/ directory without triggering test jobs.
+      - name: Deploy Pages
+        if: steps.commit.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh workflow run static.yml --ref main

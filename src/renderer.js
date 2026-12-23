@@ -10,7 +10,8 @@ function createRenderer(repo, branch, file) {
         .replace(/<[^>]*>/g, '')
         .replace(/[^\w\s-]/g, '')
         .replace(/\s+/g, '-');
-      const url = './?' + encodeURIComponent(repo) + (file ? '/' + encodeURIComponent(file) : '') + '#' + slug;
+      const fileUrl = file ? '/' + encodePathSegments(file) : '';
+      const url = './?' + encodeURIComponent(repo) + fileUrl + '#' + slug;
       const anchor = h('a', {
         class: 'heading-anchor', href: url,
         'data-slug': slug, 'data-url': url
@@ -39,7 +40,7 @@ function createRenderer(repo, branch, file) {
           return anchor(href, '', text);
         }
         const aPart = anchorHash ? '#' + anchorHash : '';
-        return anchor('./?' + encodeURIComponent(repo) + '/' + encodeURIComponent(resolved) + aPart, '', text);
+        return anchor('./?' + encodeURIComponent(repo) + '/' + encodePathSegments(resolved) + aPart, '', text);
       }
       return anchor(href, '', text);
     },

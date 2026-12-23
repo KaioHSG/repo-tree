@@ -7,10 +7,12 @@
     BASE + 'style.js',
     BASE + 'helper.js',
     BASE + 'utils.js',
+    BASE + 'tree.js',
     BASE + 'sanitize.js',
     BASE + 'lang-loader.js',
     BASE + 'renderer.js',
     BASE + 'api.js',
+    BASE + 'data.js',
     BASE + 'app.js'
   ];
   var i = 0;

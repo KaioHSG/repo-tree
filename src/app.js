@@ -2,7 +2,7 @@
 
 async function loadRepoList() {
   try {
-    const repos = await cachedApiGet('/users/' + USER + '/repos?per_page=100&sort=updated&type=owner');
+    const repos = await getRepoListData();
     const grid = document.getElementById('repo-grid');
     const searchInput = document.getElementById('repo-search');
     const langSelect = document.getElementById('filter-lang');
@@ -141,11 +141,16 @@ async function loadRepoList() {
 
 // per-repo helpers
 
-async function loadRepoConfigJS(repoName) {
-  var resp = await fetch(CONFIG.base + 'js/' + encodeURIComponent(repoName) + '.cfg.js?t=' + Date.now());
-  if (!resp.ok) return;
-  var code = await resp.text();
-  if (!code.trim()) return;
+async function fetchRepoConfigJS(repoName) {
+  try {
+    var resp = await fetch(CONFIG.base + 'js/' + encodeURIComponent(repoName) + '.cfg.js');
+    if (!resp.ok) return '';
+    return await resp.text();
+  } catch (_) { return ''; }
+}
+
+function applyRepoConfigJS(code) {
+  if (!code || !code.trim()) return;
   try {
     var _ui = {}, _config = {};
     new Function('_ui', '_config', code)(_ui, _config);
@@ -154,21 +159,36 @@ async function loadRepoConfigJS(repoName) {
   } catch (_) {}
 }
 
-async function loadRepoHTML(repoName) {
-  var resp = await fetch(CONFIG.base + 'html/' + encodeURIComponent(repoName) + '.html?t=' + Date.now());
-  if (!resp.ok) return null;
-  var html = await resp.text();
-  return html.trim() || null;
+async function loadRepoConfigJS(repoName) {
+  applyRepoConfigJS(await fetchRepoConfigJS(repoName));
 }
 
-async function loadRepoCustomJS(repoName, repoUrl) {
-  var resp = await fetch(CONFIG.base + 'js/' + encodeURIComponent(repoName) + '.js?t=' + Date.now());
-  if (!resp.ok) return;
-  var code = await resp.text();
-  if (!code.trim()) return;
+async function loadRepoHTML(repoName) {
+  try {
+    var resp = await fetch(CONFIG.base + 'html/' + encodeURIComponent(repoName) + '.html');
+    if (!resp.ok) return null;
+    var html = await resp.text();
+    return html.trim() || null;
+  } catch (_) { return null; }
+}
+
+async function fetchRepoCustomJS(repoName) {
+  try {
+    var resp = await fetch(CONFIG.base + 'js/' + encodeURIComponent(repoName) + '.js');
+    if (!resp.ok) return '';
+    return await resp.text();
+  } catch (_) { return ''; }
+}
+
+function runRepoCustomJS(code, repoName, repoUrl) {
+  if (!code || !code.trim()) return;
   try {
     new Function('UI', 'CONFIG', 'repoName', 'repoUrl', code)(UI, CONFIG, repoName, repoUrl);
   } catch (_) {}
+}
+
+async function loadRepoCustomJS(repoName, repoUrl) {
+  runRepoCustomJS(await fetchRepoCustomJS(repoName), repoName, repoUrl);
 }
 
 function loadHighlightTheme() {
@@ -192,31 +212,65 @@ function loadHighlightTheme() {
 async function fetchContent(repoName, fileName) {
   var content = null;
   var actualFile = fileName;
+  var repoBase = RAW_BASE + '/' + encodeURIComponent(repoName) + '/' + currentBranch + '/';
+  if (actualFile && isImageFile(actualFile)) {
+    return {
+      content: null,
+      file: actualFile,
+      imageUrl: repoBase + encodePathSegments(actualFile)
+    };
+  }
   if (!actualFile) {
     var candidates = CONFIG.allowedExtensions.length > 0 ? CONFIG.allowedExtensions : ['.md', '.txt', '.markdown'];
-    for (var i = 0; i < candidates.length; i++) {
-      var ext = candidates[i];
-      var candidate = 'README' + ext;
+    // Try the usual README.md first; only if it is missing probe the other
+    // allowed extensions in parallel so multiple 404s do not stack up.
+    if (candidates.length > 0) {
       try {
-        content = await rawFetch(RAW_BASE + '/' + encodeURIComponent(repoName) + '/' + currentBranch + '/' + candidate);
-        actualFile = candidate;
-        break;
+        content = await rawFetch(repoBase + 'README' + candidates[0]);
+        actualFile = 'README' + candidates[0];
       } catch (_) {}
+      if (!content && candidates.length > 1) {
+        var rest = candidates.slice(1);
+        var results = await Promise.all(rest.map(function(ext) {
+          return rawFetch(repoBase + 'README' + ext).then(
+            function(text) { return text; },
+            function() { return null; }
+          );
+        }));
+        for (var i = 0; i < results.length; i++) {
+          if (results[i]) {
+            content = results[i];
+            actualFile = 'README' + rest[i];
+            break;
+          }
+        }
+      }
     }
   } else {
     try {
-      var path = actualFile.replace(/\\/g, '/').split('/').map(function(s) { return encodeURIComponent(s); }).join('/');
-      content = await rawFetch(RAW_BASE + '/' + encodeURIComponent(repoName) + '/' + currentBranch + '/' + path);
+      var path = encodePathSegments(actualFile);
+      content = await rawFetch(repoBase + path);
     } catch (_) { content = null; }
   }
   if (!content) return null;
   return { content: content, file: actualFile };
 }
 
-function renderContent(el, content, file, repoName, branch) {
+function renderContent(el, content, file, repoName, branch, imageUrl) {
   var dot = file.lastIndexOf('.');
   var ext = dot !== -1 ? file.substring(dot).toLowerCase() : '';
   var isMd = ext === '.md';
+
+  if (imageUrl) {
+    el.innerHTML = h('img', {
+      class: 'repo-image',
+      src: imageUrl,
+      alt: file,
+      loading: 'lazy',
+      decoding: 'async'
+    });
+    return;
+  }
 
   if (isMd) {
     var rendered = marked.parse(content, { renderer: createRenderer(repoName, branch, file) });
@@ -273,6 +327,458 @@ function showFilepath(el, file) {
   el.classList.remove('hidden');
 }
 
+// file tree
+
+function treeFileHref(repoName, filePath) {
+  return './?' + encodeURIComponent(repoName) + '/' + encodePathSegments(filePath);
+}
+
+var _fileTreeDismissBound = false;
+var FILE_TREE_OPEN_KEY = 'repo_tree_file_tree_open';
+
+function readTreeOpenPref() {
+  try {
+    var value = localStorage.getItem(FILE_TREE_OPEN_KEY);
+    if (value === '1') return true;
+    if (value === '0') return false;
+  } catch (_) {}
+  // Collapsed until the Files button is pressed, so the tree is only loaded
+  // (or read from cache) on demand.
+  return false;
+}
+
+function writeTreeOpenPref(open) {
+  try { localStorage.setItem(FILE_TREE_OPEN_KEY, open ? '1' : '0'); } catch (_) {}
+}
+
+function findFileTreeLayout(aside) {
+  var layout = aside && aside.closest ? aside.closest('.repo-tree-layout') : null;
+  if (!layout && typeof document.querySelector === 'function') {
+    layout = document.querySelector('.repo-tree-layout');
+  }
+  return layout;
+}
+
+function setFileTreeOpen(aside, open, persist) {
+  var layout = findFileTreeLayout(aside);
+  if (!layout) return;
+  layout.classList.toggle('tree-open', !!open);
+  if (persist) writeTreeOpenPref(!!open);
+}
+
+function bindFileTreeDismiss() {
+  if (_fileTreeDismissBound) return;
+  _fileTreeDismissBound = true;
+  document.addEventListener('click', function(e) {
+    var layout = document.querySelector('.repo-tree-layout.tree-open');
+    if (!layout) return;
+    var aside = layout.querySelector('#file-tree');
+    var toggle = document.getElementById('file-tree-toggle');
+    if (aside && aside.contains(e.target)) return;
+    if (toggle && toggle.contains(e.target)) return;
+    setFileTreeOpen(aside, false, true);
+  });
+  document.addEventListener('keydown', function(e) {
+    if (e.key !== 'Escape') return;
+    var layout = document.querySelector('.repo-tree-layout.tree-open');
+    if (!layout) return;
+    var aside = layout.querySelector('#file-tree');
+    setFileTreeOpen(aside, false, true);
+    var toggle = document.getElementById('file-tree-toggle');
+    if (toggle) toggle.focus();
+  });
+}
+
+function hideFileTree() {
+  var aside = document.getElementById('file-tree');
+  var layout = findFileTreeLayout(aside);
+  if (layout) {
+    layout.classList.remove('tree-open');
+    layout.classList.add('no-file-tree');
+  }
+  if (aside) aside.classList.add('hidden');
+  var toggle = document.getElementById('file-tree-toggle');
+  if (toggle) toggle.classList.add('hidden');
+}
+
+function ensureFileTreeMount(contentEl, onOpen) {
+  var aside = document.getElementById('file-tree');
+  var layout = contentEl && contentEl.closest ? contentEl.closest('.repo-tree-layout') : null;
+  if (!layout && aside && aside.closest) layout = aside.closest('.repo-tree-layout');
+  if (!contentEl || !contentEl.parentNode) return aside || null;
+
+  if (!layout) {
+    layout = document.createElement('div');
+    layout.className = 'repo-tree-layout';
+    contentEl.parentNode.insertBefore(layout, contentEl);
+    layout.appendChild(contentEl);
+  }
+  layout.classList.remove('no-file-tree');
+
+  if (!aside) {
+    aside = document.createElement('aside');
+    aside.id = 'file-tree';
+  }
+  if (aside.parentNode !== layout) {
+    layout.insertBefore(aside, layout.firstChild);
+  }
+  aside.classList.remove('hidden');
+
+  var toolbar = document.querySelector('.repo-tree-toolbar');
+  var filepath = document.getElementById('repo-filepath');
+  if (!toolbar) {
+    toolbar = document.createElement('div');
+    toolbar.className = 'repo-tree-toolbar';
+    if (filepath && filepath.parentNode) {
+      filepath.parentNode.insertBefore(toolbar, filepath);
+      toolbar.appendChild(filepath);
+    } else if (layout.parentNode) {
+      layout.parentNode.insertBefore(toolbar, layout);
+    }
+  } else if (filepath && filepath.parentNode !== toolbar) {
+    toolbar.appendChild(filepath);
+  }
+
+  var toggle = document.getElementById('file-tree-toggle');
+  if (!toggle) {
+    toggle = document.createElement('button');
+    toggle.id = 'file-tree-toggle';
+    toggle.textContent = '☰ ' + (UI.fileTreeToggle || 'Files');
+  }
+  if (toolbar) {
+    if (toggle.parentNode !== toolbar) toolbar.insertBefore(toggle, toolbar.firstChild);
+  } else if (layout.parentNode) {
+    layout.parentNode.insertBefore(toggle, layout);
+  }
+  toggle.classList.remove('hidden');
+  toggle.onclick = function() {
+    var willOpen = !layout.classList.contains('tree-open');
+    setFileTreeOpen(aside, willOpen, true);
+    if (willOpen && typeof onOpen === 'function') onOpen();
+  };
+  bindFileTreeDismiss();
+  setFileTreeOpen(aside, layout.classList.contains('tree-open'), false);
+  return aside;
+}
+
+function renderFileTreeHeader(aside) {
+  var header = document.createElement('div');
+  header.className = 'file-tree-header';
+  var title = document.createElement('span');
+  title.className = 'file-tree-title';
+  title.textContent = UI.fileTreeTitle || 'Files';
+  header.appendChild(title);
+  var close = document.createElement('button');
+  close.className = 'file-tree-close';
+  close.textContent = '×';
+  close.onclick = function() {
+    setFileTreeOpen(aside, false, true);
+    var toggle = document.getElementById('file-tree-toggle');
+    if (toggle) toggle.focus();
+  };
+  header.appendChild(close);
+  return header;
+}
+
+function renderFileTreeMessage(aside, message) {
+  aside.innerHTML = '';
+  aside.appendChild(renderFileTreeHeader(aside));
+  var note = document.createElement('p');
+  note.className = 'file-tree-note';
+  note.textContent = message;
+  aside.appendChild(note);
+}
+
+function renderFileTree(aside, root, repoName, currentPath, truncated) {
+  aside.innerHTML = '';
+  aside.appendChild(renderFileTreeHeader(aside));
+
+  if (truncated) {
+    var trunc = document.createElement('p');
+    trunc.className = 'file-tree-note';
+    trunc.textContent = UI.fileTreeTruncated || 'Tree truncated by GitHub; showing a partial listing.';
+    aside.appendChild(trunc);
+  }
+
+  if (!root || !root.children || root.children.length === 0) {
+    var empty = document.createElement('p');
+    empty.className = 'file-tree-note';
+    empty.textContent = UI.fileTreeEmpty || 'No files found.';
+    aside.appendChild(empty);
+    return;
+  }
+
+  var expanded = {};
+  var parts = String(currentPath || '').split('/');
+  var cur = '';
+  for (var i = 0; i < parts.length - 1; i++) {
+    cur = cur ? cur + '/' + parts[i] : parts[i];
+    expanded[cur] = true;
+  }
+  var targetPath = String(currentPath || '').replace(/^\/+/, '').toLowerCase();
+
+  function makeList(nodes) {
+    var ul = document.createElement('ul');
+    ul.className = 'file-tree-list';
+    for (var j = 0; j < nodes.length; j++) {
+      var node = nodes[j];
+      var li = document.createElement('li');
+      if (node.type === 'tree') {
+        li.className = 'file-tree-item is-dir';
+        var open = !!expanded[node.path];
+        var btn = document.createElement('button');
+        btn.className = 'file-tree-dir';
+        var caret = document.createElement('span');
+        caret.className = 'file-tree-caret';
+        caret.textContent = open ? '▾' : '▸';
+        var name = document.createElement('span');
+        name.className = 'file-tree-name';
+        name.textContent = node.name + '/';
+        btn.appendChild(caret);
+        btn.appendChild(name);
+        var sub = makeList(node.children);
+        sub.className += ' file-tree-children' + (open ? '' : ' collapsed');
+        btn.onclick = function(subList, caretEl) {
+          return function() {
+            var collapsed = subList.classList.toggle('collapsed');
+            caretEl.textContent = collapsed ? '▸' : '▾';
+          };
+        }(sub, caret);
+        li.appendChild(btn);
+        li.appendChild(sub);
+      } else {
+        li.className = 'file-tree-item is-file';
+        var a = document.createElement('a');
+        var blocked = !isFileAllowed(node.path) || isFileExcluded(node.path);
+        a.className = 'file-tree-file' +
+          (node.path.toLowerCase() === targetPath ? ' current' : '') +
+          (blocked ? ' blocked' : '');
+        a.href = treeFileHref(repoName, node.path);
+        a.textContent = node.name;
+        a.title = node.path;
+        a.addEventListener('click', function() {
+          setFileTreeOpen(aside, false, true);
+        });
+        li.appendChild(a);
+      }
+      ul.appendChild(li);
+    }
+    return ul;
+  }
+
+  aside.appendChild(makeList(root.children));
+}
+
+function renderFileTreeError(aside, message, onRetry) {
+  aside.innerHTML = '';
+  aside.appendChild(renderFileTreeHeader(aside));
+  var err = document.createElement('p');
+  err.className = 'file-tree-note file-tree-error';
+  err.textContent = message;
+  aside.appendChild(err);
+  var btn = document.createElement('button');
+  btn.className = 'file-tree-load';
+  btn.textContent = UI.fileTreeRetry || 'Try again';
+  btn.onclick = function() {
+    btn.disabled = true;
+    btn.textContent = UI.fileTreeLoading || 'Loading...';
+    if (typeof onRetry === 'function') onRetry();
+  };
+  aside.appendChild(btn);
+}
+
+function sameTreeContent(a, b) {
+  if (!a || !b) return false;
+  if (!!a.truncated !== !!b.truncated) return false;
+  if (a.sha && b.sha && a.sha === b.sha) return true;
+  return JSON.stringify(a.entries) === JSON.stringify(b.entries);
+}
+
+async function setupFileTree(repoName, branch, fileName, contentEl, isFilePage) {
+  if (CONFIG.showFileTree === false) {
+    hideFileTree();
+    return;
+  }
+  var aside = null;
+  var currentPath = String(fileName || '').replace(/^\/+/, '');
+  var loaded = false;
+  var loading = false;
+
+  function isStaleView() {
+    return currentRepo !== repoName || document.getElementById('file-tree') !== aside;
+  }
+
+  function loadTree() {
+    if (loading || loaded) return;
+    loaded = true;
+    loading = true;
+
+    // Cache first: opening the panel with a cached tree never touches the API.
+    var cached = getCachedTreeData(repoName, branch);
+    if (cached) {
+      loading = false;
+      renderFileTree(aside, buildFileTree(cached.entries), repoName, currentPath, cached.truncated);
+      if (cached.stale) {
+        // Stale-while-revalidate: keep showing the cached tree and make a
+        // conditional request (snapshot first, 304 does not consume quota).
+        getRepoTreeData(repoName, branch).then(function(tree) {
+          if (!tree || isStaleView()) return;
+          if (sameTreeContent(cached, tree)) return;
+          renderFileTree(aside, buildFileTree(tree.entries), repoName, currentPath, tree.truncated);
+        }).catch(function() {});
+      }
+      return;
+    }
+
+    renderFileTreeMessage(aside, UI.fileTreeLoading || 'Loading files...');
+    getRepoTreeData(repoName, branch).then(function(tree) {
+      if (isStaleView()) return;
+      if (!tree) throw new Error('EMPTY_TREE');
+      renderFileTree(aside, buildFileTree(tree.entries), repoName, currentPath, tree.truncated);
+    }).catch(function(e) {
+      if (isStaleView()) return;
+      var msg = e && e.message === 'RATE_LIMITED'
+        ? UI.errorRateLimited
+        : (UI.fileTreeError || 'Could not load the file tree.');
+      renderFileTreeError(aside, msg, function() {
+        loaded = false;
+        loading = false;
+        loadTree();
+      });
+    }).then(function() {
+      loading = false;
+    });
+  }
+
+  aside = ensureFileTreeMount(contentEl, loadTree);
+  if (!aside) return;
+  // Entering a file page always starts with the tree closed, even if it was
+  // open on the previous page. Remember the closed state so reloads/back
+  // navigation do not reopen it.
+  var wantOpen = !isFilePage && readTreeOpenPref();
+  if (isFilePage) writeTreeOpenPref(false);
+  setFileTreeOpen(aside, wantOpen, false);
+  if (wantOpen) loadTree();
+}
+
+async function loadReleases(repoName, repoUrl, currentFile, releaseSection, releaseList) {
+  var releases;
+  try {
+    releases = await getRepoReleasesData(repoName);
+  } catch (_) { return false; }
+  if (!releases || releases.length === 0) return false;
+
+  releaseSection.classList.remove('hidden');
+  const releasesHref = './?' + encodeURIComponent(repoName) + (currentFile ? '/' + encodePathSegments(currentFile) : '') + '#releases';
+  var relBtn = releaseSection.querySelector('#release-heading');
+  if (relBtn) {
+    relBtn.onclick = (e) => {
+      e.preventDefault();
+      if (releaseSection) releaseSection.scrollIntoView({ behavior: 'smooth' });
+      history.replaceState(null, '', releasesHref);
+    };
+  }
+
+  var tmpl = releaseList.querySelector('.release-item');
+  if (tmpl) {
+    releaseList.innerHTML = '';
+    for (const rel of releases) {
+      var item = tmpl.cloneNode(true);
+      item.removeAttribute('id');
+      var tag = item.querySelector('.release-tag');
+      if (tag) { tag.href = rel.html_url || '#'; tag.textContent = rel.tag_name || ''; }
+      var nameEl = item.querySelector('.release-name');
+      if (nameEl) nameEl.textContent = rel.name || rel.tag_name || UI.untaggedRelease;
+      var dateEl = item.querySelector('.release-date');
+      if (dateEl) dateEl.textContent = rel.published_at
+        ? new Date(rel.published_at).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' })
+        : '';
+      var assetsEl = item.querySelector('.release-assets');
+      if (assetsEl) {
+        assetsEl.innerHTML = '';
+        if (rel.assets && rel.assets.length > 0) {
+          assetsEl.innerHTML = rel.assets.map(function(asset) {
+            return h('a', { href: asset.browser_download_url, class: 'release-asset-link', download: '' }, escapeHtml(asset.name));
+          }).join('');
+        }
+      }
+      releaseList.appendChild(item);
+    }
+  }
+
+  var rh = releaseSection.querySelector('#release-heading');
+  if (rh) { rh.href = repoUrl + '/releases'; rh.target = '_blank'; rh.rel = 'noopener'; }
+  return true;
+}
+
+function setupLazyReleases(repoName, repoUrl, currentFile, releaseSection, releaseList) {
+  if (!releaseSection || !releaseList) return;
+
+  var actionLink = document.querySelector('#repo-actions a[href="#releases"]');
+  var releasesHref = './?' + encodeURIComponent(repoName) + (currentFile ? '/' + encodePathSegments(currentFile) : '') + '#releases';
+  var loaded = false;
+  var available = false;
+  var loading = null;
+
+  function ensureReleases() {
+    if (loading) return loading;
+    if (loaded) return Promise.resolve(available);
+    loading = loadReleases(repoName, repoUrl, currentFile, releaseSection, releaseList)
+      .then(function(ok) {
+        available = ok;
+        loaded = true;
+        if (!ok && actionLink) actionLink.classList.add('hidden');
+        return ok;
+      })
+      .catch(function() {
+        loaded = true;
+        if (actionLink) actionLink.classList.add('hidden');
+        return false;
+      });
+    return loading;
+  }
+
+  if (actionLink) {
+    actionLink.addEventListener('click', function(e) {
+      if (loaded) return;
+      e.preventDefault();
+      ensureReleases().then(function(ok) {
+        if (!ok) return;
+        history.replaceState(null, '', releasesHref);
+        releaseSection.scrollIntoView({ behavior: 'smooth' });
+      });
+    });
+  }
+
+  if (window.location.hash === '#releases') {
+    ensureReleases().then(function(ok) {
+      if (ok) setTimeout(function() { releaseSection.scrollIntoView({ behavior: 'smooth' }); }, 100);
+    });
+    return;
+  }
+
+  // Load releases only when the user actually scrolls near the bottom of the
+  // repo (or clicks the Releases action). Avoids one API request per visited
+  // repo just to populate a section that is mostly below the fold.
+  var observeReleases = function() {
+    if (loaded || loading) return;
+    if (!releaseSection.parentNode || typeof IntersectionObserver === 'undefined') return;
+    var sentinel = document.createElement('div');
+    sentinel.setAttribute('aria-hidden', 'true');
+    sentinel.style.height = '1px';
+    releaseSection.parentNode.insertBefore(sentinel, releaseSection);
+    var io = new IntersectionObserver(function(entries) {
+      if (entries.some(function(en) { return en.isIntersecting; })) {
+        io.disconnect();
+        if (sentinel.parentNode) sentinel.parentNode.removeChild(sentinel);
+        ensureReleases();
+      }
+    }, { rootMargin: '200px 0px' });
+    io.observe(sentinel);
+  };
+  window.addEventListener('scroll', observeReleases, { once: true, passive: true });
+}
+
 async function loadRepoView(repoName, fileName) {
   if (!isRepoShown(repoName)) {
     showError(UI.errorRepoNotFound(repoName));
@@ -291,14 +797,14 @@ async function loadRepoView(repoName, fileName) {
   var releaseList = document.getElementById('release-list');
   var contentEl = document.getElementById('markdown-content');
   var fpEl = document.getElementById('repo-filepath');
-  var releaseTmpl = releaseList.querySelector('.release-item');
+  var releaseTmpl = releaseList ? releaseList.querySelector('.release-item') : null;
   var releaseTmplHTML = releaseTmpl ? releaseTmpl.outerHTML : '';
 
   if (titleEl) titleEl.textContent = repoName;
-  releaseList.innerHTML = '';
-  contentEl.innerHTML = '';
+  if (releaseList) releaseList.innerHTML = '';
+  if (contentEl) contentEl.innerHTML = '';
   if (fpEl) fpEl.classList.add('hidden');
-  releaseSection.classList.add('hidden');
+  if (releaseSection) releaseSection.classList.add('hidden');
 
   if (fileName && (!isFileAllowed(fileName) || isFileExcluded(fileName))) {
     let reason = '';
@@ -308,26 +814,46 @@ async function loadRepoView(repoName, fileName) {
     if (isFileExcluded(fileName)) {
       reason = UI.blockedExcluded(fileName.substring(fileName.lastIndexOf('.')).toLowerCase());
     }
-    contentEl.innerHTML = p('blocked-message', reason, h('br'), anchor('./?' + encodeURIComponent(repoName), '', UI.showReadme));
-    titleEl.textContent = UI.blockedTitle(repoName);
+    if (contentEl) contentEl.innerHTML = p('blocked-message', reason, h('br'), anchor('./?' + encodeURIComponent(repoName), '', UI.showReadme));
+    if (titleEl) titleEl.textContent = UI.blockedTitle(repoName);
+    // Keep the file tree available on blocked files so visitors can navigate
+    // away. Metadata usually comes from the snapshot/list cache; it may only
+    // hit the API if neither has the repo yet.
+    var blockedBranch = currentBranch || 'main';
+    try {
+      var blockedRepo = await getRepoInfoData(repoName);
+      blockedBranch = blockedRepo.default_branch || 'main';
+      currentBranch = blockedBranch;
+    } catch (_) {}
     show('repo-view');
+    setupFileTree(repoName, blockedBranch, fileName, contentEl, true).catch(function() {});
     return;
   }
 
+  // Per-repo assets are independent from each other and from GitHub metadata:
+  // start every request immediately instead of chaining them with awaits.
+  var cssPromise = loadRepoCSS(repoName).catch(function() {});
+  var cfgPromise = fetchRepoConfigJS(repoName);
+  var htmlPromise = loadRepoHTML(repoName);
+  var customPromise = fetchRepoCustomJS(repoName);
+  var repoUrl = '';
+
   try {
-    const repo = await cachedApiGet('/repos/' + USER + '/' + encodeURIComponent(repoName));
+    const repo = await getRepoInfoData(repoName);
     currentBranch = repo.default_branch || 'main';
     document.title = repoName + ' - ' + UI.siteName;
 
-    await loadRepoCSS(repoName);
-    await loadRepoConfigJS(repoName);
+    applyRepoConfigJS(await cfgPromise);
     loadHighlightTheme();
 
-    const repoUrl = repo.html_url || 'https://github.com/' + USER + '/' + repoName;
+    repoUrl = repo.html_url || 'https://github.com/' + USER + '/' + repoName;
     const cloneUrl = repo.clone_url || repoUrl + '.git';
 
+    // The README only needs the branch; fetch it while HTML/CSS finish loading.
+    var contentPromise = fetchContent(repoName, fileName);
+
     // Load custom HTML first, then re-query elements
-    var customHTML = await loadRepoHTML(repoName);
+    var customHTML = await htmlPromise;
     if (customHTML) {
       document.getElementById('container').innerHTML = customHTML;
     }
@@ -377,72 +903,30 @@ async function loadRepoView(repoName, fileName) {
       header.appendChild(d);
     }
 
-    // releases
-    if (releaseSection && releaseList) {
-      try {
-        const releases = await cachedApiGet('/repos/' + USER + '/' + encodeURIComponent(repoName) + '/releases?per_page=5');
-        if (releases && releases.length > 0) {
-          releaseSection.classList.remove('hidden');
-          const releasesHref = './?' + encodeURIComponent(repoName) + (currentFile ? '/' + encodeURIComponent(currentFile) : '') + '#releases';
-          var relBtn = releaseSection.querySelector('#release-heading');
-          if (relBtn) {
-            relBtn.onclick = (e) => {
-              e.preventDefault();
-              if (releaseSection) releaseSection.scrollIntoView({ behavior: 'smooth' });
-              history.replaceState(null, '', releasesHref);
-            };
-          }
-
-          var tmpl = releaseList.querySelector('.release-item');
-            if (tmpl) {
-              releaseList.innerHTML = '';
-              for (const rel of releases) {
-                var item = tmpl.cloneNode(true);
-                item.removeAttribute('id');
-                var tag = item.querySelector('.release-tag');
-                if (tag) { tag.href = rel.html_url || '#'; tag.textContent = rel.tag_name || ''; }
-                var nameEl = item.querySelector('.release-name');
-                if (nameEl) nameEl.textContent = rel.name || rel.tag_name || UI.untaggedRelease;
-                var dateEl = item.querySelector('.release-date');
-                if (dateEl) dateEl.textContent = rel.published_at
-                  ? new Date(rel.published_at).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' })
-                  : '';
-                var assetsEl = item.querySelector('.release-assets');
-                if (assetsEl) {
-                  assetsEl.innerHTML = '';
-                  if (rel.assets && rel.assets.length > 0) {
-                    assetsEl.innerHTML = rel.assets.map(function(asset) {
-                      return h('a', { href: asset.browser_download_url, class: 'release-asset-link', download: '' }, escapeHtml(asset.name));
-                    }).join('');
-                  }
-                }
-                releaseList.appendChild(item);
-              }
-            }
-
-          var rh = releaseSection.querySelector('#release-heading');
-          if (rh) { rh.href = repoUrl + '/releases'; rh.target = '_blank'; rh.rel = 'noopener'; }
-        }
-      } catch (_) {}
-      if (releaseSection.classList.contains('hidden')) {
-        var hiddenBtn = document.querySelector('#repo-actions a[href="#releases"]');
-        if (hiddenBtn) hiddenBtn.classList.add('hidden');
+    // content rendering
+    var displayFile = fileName || '';
+    if (contentEl) {
+      var content = await contentPromise;
+      if (content) {
+        renderContent(contentEl, content.content, content.file, repoName, currentBranch, content.imageUrl);
+        showFilepath(fpEl, content.file);
+        displayFile = content.file;
+      } else {
+        renderContentNotFound(contentEl, fileName, repoUrl);
       }
     }
 
-    if (window.location.hash === '#releases' && releaseSection) {
-      setTimeout(() => releaseSection.scrollIntoView({ behavior: 'smooth' }), 100);
-    }
-
-    // content rendering
-    if (contentEl) {
-      var content = await fetchContent(repoName, fileName);
-      if (content) { renderContent(contentEl, content.content, content.file, repoName, currentBranch); showFilepath(fpEl, content.file); }
-      else renderContentNotFound(contentEl, fileName, repoUrl);
-    }
-
-    await loadRepoCustomJS(repoName, repoUrl);
+    await cssPromise;
     show('repo-view');
+
+    // Custom JS runs after the DOM is rendered, but no longer blocks the view
+    // if its request is slow.
+    customPromise.then(function(code) {
+      runRepoCustomJS(code, repoName, repoUrl);
+    }).catch(function() {});
+
+    setupLazyReleases(repoName, repoUrl, currentFile, releaseSection, releaseList);
+    setupFileTree(repoName, currentBranch, displayFile, contentEl, !!fileName).catch(function() {});
   } catch (e) {
     if (e.message === 'RATE_LIMITED') showError(UI.errorRateLimited);
     else if (e.message === 'NOT_FOUND') showError(UI.errorRepoNotFound(repoName));
@@ -463,3 +947,8 @@ async function loadContent() {
 
 loadContent();
 window.addEventListener('popstate', loadContent);
+
+// Marker used by the HTML bootstrap fallback: if repo-tree.min.js is missing
+// (local or remote), the page shows a 503 Service Unavailable screen instead
+// of staying stuck on loading.
+if (typeof window !== 'undefined') window.__repoTreeLoaded = true;
