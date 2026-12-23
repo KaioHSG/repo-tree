@@ -2,8 +2,7 @@ name: Update Snapshot
 
 on:
   schedule:
-    # Refresh the static demo snapshot once a day (UTC).
-    - cron: '17 5 * * *'
+    - cron: '0 * * * *'
   workflow_dispatch:
 
 permissions:
@@ -41,7 +40,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           mkdir -p pages/repo-tree/snapshot.state
-          node snapshot.min.mjs --config pages/repo-tree/config.js --out pages/repo-tree/snapshot --max-wait 3900
+          curl -fsSL https://cdn.jsdelivr.net/gh/KaioHSG/repo-tree@0.2.4/snapshot.min.mjs | node --input-type=module - --config pages/repo-tree/config.js --out pages/repo-tree/snapshot --max-wait 3900
 
       - name: Save snapshot state
         if: always() && hashFiles('pages/repo-tree/snapshot.state/**') != ''

@@ -210,7 +210,7 @@ A token is optional but recommended for accounts with many repositories. Export 
 
 ### Keep it updated on any host
 
-- **GitHub Actions:** the included `Update Snapshot` workflow runs daily (and on manual dispatch) using the repository `GITHUB_TOKEN`. It needs no `npm install` or tests, commits only `pages/repo-tree/snapshot/` with `[skip ci]`, and triggers the Pages deploy workflow directly. `ci.yml` uses a `paths` allowlist (test-relevant files such as `src/**`, `template/**`, `test/**`, `test-support/**`, test-read demo files, built bundles and package files), so snapshot-only refreshes do not run the Node test suite. The workflow serializes runs with `concurrency`, restores/saves `pages/repo-tree/snapshot.state` through the Actions cache so paused checkpoints survive between runs, and passes `--max-wait 3900` so a normal hourly rate-limit reset is waited out inside the job.
+- **GitHub Actions:** the included `Update Snapshot` workflow runs hourly (and on manual dispatch) using the repository `GITHUB_TOKEN` and the pinned `snapshot.min.mjs` generator loaded from the CDN. It needs no `npm install` or tests, commits only `pages/repo-tree/snapshot/` with `[skip ci]`, and triggers the Pages deploy workflow directly. `ci.yml` uses a `paths` allowlist (test-relevant files such as `src/**`, `template/**`, `test/**`, `test-support/**`, test-read demo files, built bundles and package files), so snapshot-only refreshes do not run the Node test suite. The workflow serializes runs with `concurrency`, restores/saves `pages/repo-tree/snapshot.state` through the Actions cache so paused checkpoints survive between runs, and passes `--max-wait 3900` so a normal hourly rate-limit reset is waited out inside the job.
 - **Cloudflare Pages / Netlify / Vercel:** run `node snapshot.min.mjs` as a build step before publishing.
 - **Nginx/VPS or any CI/cron:** run the script on a schedule and copy `repo-tree/snapshot/` to the webroot or object storage/CDN. Add `--interval 24h` if the cron fires more often than the snapshot should refresh (paused checkpoints still resume as soon as their reset time passes).
 
@@ -243,7 +243,7 @@ npm run build
 
 Or via GitHub Actions: run the `Build & Tag Release` workflow manually, or push a tag matching `v*.*.*` (e.g. `v0.2.4`). The workflow runs tests and the build, bundles the assets, and creates a GitHub Release with `Repo-Tree-Template.zip`, `Highlights.zip`, the bundle and the standalone snapshot generator. Manual dispatch also commits regenerated artifacts and creates/pushes the tag; tag pushes already contain the artifacts and tag, so the workflow only publishes the release.
 
-> **Release note:** the tag must match `package.json`'s version (language/theme assets are served from the same CDN tag as the bundle). `npm run build` keeps the CDN version pins in `template/index.html`, `pages/index.html` and the README in sync with `package.json` automatically. The workflow commits `repo-tree.min.js` + `snapshot.min.mjs` + `highlights/` itself - no need to pre-commit them.
+> **Release note:** the tag must match `package.json`'s version (language/theme assets are served from the same CDN tag as the bundle). `npm run build` keeps the CDN version pins in `template/index.html`, `pages/index.html`, `.github/workflows/snapshot.yml` and the README in sync with `package.json` automatically. The workflow commits `repo-tree.min.js` + `snapshot.min.mjs` + `highlights/` itself - no need to pre-commit them.
 
 ---
 
