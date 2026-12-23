@@ -131,6 +131,7 @@ function pickRepo(repo) {
     stargazers_count: Number(repo.stargazers_count) || 0,
     forks_count: Number(repo.forks_count) || 0,
     updated_at: repo.updated_at || '',
+    pushed_at: repo.pushed_at || '',
     default_branch: repo.default_branch || 'main',
     html_url: repo.html_url || '',
     clone_url: repo.clone_url || '',

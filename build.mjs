@@ -294,13 +294,13 @@ async function buildStyles() {
 // ---------------------------------------------------------------------------
 // Keep the CDN version pins in sync with package.json.
 // The template and the demo site hardcode the released tag in their
-// <script src="...@<version>/repo-tree.min.js">, the snapshot workflow runs
-// snapshot.min.mjs from the same pinned tag, and the README shows the same
-// URLs in its copy-paste examples. They used to be bumped by hand on release.
+// <script src="...@<version>/repo-tree.min.js">, and the README shows the
+// same URLs in its copy-paste examples. They used to be bumped by hand on
+// release.
 // ---------------------------------------------------------------------------
 
 const VERSION_PIN_RE = /(cdn\.jsdelivr\.net\/gh\/KaioHSG\/repo-tree@)[\d.]+(\/(?:repo-tree\.min\.js|snapshot\.min\.mjs))/g;
-const VERSION_PIN_FILES = ['template/index.html', 'pages/index.html', '.github/workflows/snapshot.yml', 'README.md'];
+const VERSION_PIN_FILES = ['template/index.html', 'pages/index.html', 'README.md'];
 
 function syncVersionPins() {
   for (const f of VERSION_PIN_FILES) {

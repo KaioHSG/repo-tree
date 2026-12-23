@@ -150,6 +150,7 @@ test('pickRepo / pickRelease / pickTree: keep only public compact fields', () =>
     stargazers_count: 3,
     forks_count: 1,
     updated_at: '2026-01-01T00:00:00Z',
+    pushed_at: '2025-12-31T00:00:00Z',
     default_branch: 'dev',
     html_url: 'https://github.com/octo/demo',
     clone_url: 'https://github.com/octo/demo.git',
@@ -163,6 +164,7 @@ test('pickRepo / pickRelease / pickTree: keep only public compact fields', () =>
     stargazers_count: 3,
     forks_count: 1,
     updated_at: '2026-01-01T00:00:00Z',
+    pushed_at: '2025-12-31T00:00:00Z',
     default_branch: 'dev',
     html_url: 'https://github.com/octo/demo',
     clone_url: 'https://github.com/octo/demo.git',
@@ -389,6 +391,7 @@ test('main: writes compact filtered snapshot and leaves it untouched when unchan
           stargazers_count: 7,
           forks_count: 2,
           updated_at: '2026-01-01T00:00:00Z',
+          pushed_at: '2025-12-31T00:00:00Z',
           default_branch: 'main',
           html_url: 'https://github.com/octo/alpha',
           clone_url: 'https://github.com/octo/alpha.git',
@@ -456,6 +459,7 @@ test('main: writes compact filtered snapshot and leaves it untouched when unchan
   const repos = JSON.parse(readFileSync(path.join(outDir, 'repos.json'), 'utf8'));
   assert.equal(repos.length, 2);
   assert.equal('extra' in repos[0], false);
+  assert.equal(repos[0].pushed_at, '2025-12-31T00:00:00Z');
 
   const releases = JSON.parse(readFileSync(path.join(outDir, 'releases', 'alpha.json'), 'utf8'));
   assert.deepEqual(releases[0].assets, [{ name: 'app.zip', browser_download_url: 'https://x/app.zip' }]);

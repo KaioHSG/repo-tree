@@ -40,7 +40,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           mkdir -p pages/repo-tree/snapshot.state
-          curl -fsSL https://cdn.jsdelivr.net/gh/KaioHSG/repo-tree@0.2.4/snapshot.min.mjs | node --input-type=module - --config pages/repo-tree/config.js --out pages/repo-tree/snapshot --max-wait 3900
+          node snapshot.min.mjs --config pages/repo-tree/config.js --out pages/repo-tree/snapshot --max-wait 3900
 
       - name: Save snapshot state
         if: always() && hashFiles('pages/repo-tree/snapshot.state/**') != ''

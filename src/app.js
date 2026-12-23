@@ -27,7 +27,10 @@ async function loadRepoList() {
       card.dataset.lang = (repo.language || '').toLowerCase();
       card.dataset.stars = repo.stargazers_count || 0;
       card.dataset.forks = repo.forks_count || 0;
-      card.dataset.updated = repo.updated_at || '';
+      // GitHub's "Updated" date is the last push (pushed_at), not updated_at:
+      // updated_at also moves when metadata (description, topics, ...) changes.
+      var repoUpdatedAt = repo.pushed_at || repo.updated_at || '';
+      card.dataset.updated = repoUpdatedAt;
       if (repo.language) langs.add(repo.language);
 
       // Clone template and fill
@@ -47,8 +50,8 @@ async function loadRepoList() {
           var forksSpan = clone.querySelector('.repo-forks');
           if (forksSpan) forksSpan.innerHTML = repo.forks_count > 0 ? UI.repoForksIcon + repo.forks_count : '';
           var dateSpan = clone.querySelector('.repo-update');
-          if (dateSpan) dateSpan.textContent = repo.updated_at
-            ? new Date(repo.updated_at).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' })
+          if (dateSpan) dateSpan.textContent = repoUpdatedAt
+            ? new Date(repoUpdatedAt).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' })
             : '';
         }
         card.appendChild(clone);
@@ -757,12 +760,16 @@ function setupLazyReleases(repoName, repoUrl, currentFile, releaseSection, relea
     return;
   }
 
-  // Load releases only when the user actually scrolls near the bottom of the
-  // repo (or clicks the Releases action). Avoids one API request per visited
-  // repo just to populate a section that is mostly below the fold.
+  // Load releases when the section gets near the viewport (or when the user
+  // clicks the Releases action). Observing immediately also covers short pages
+  // that fit in the viewport and never fire a scroll event.
   var observeReleases = function() {
     if (loaded || loading) return;
-    if (!releaseSection.parentNode || typeof IntersectionObserver === 'undefined') return;
+    if (!releaseSection.parentNode) return;
+    if (typeof IntersectionObserver === 'undefined') {
+      ensureReleases();
+      return;
+    }
     var sentinel = document.createElement('div');
     sentinel.setAttribute('aria-hidden', 'true');
     sentinel.style.height = '1px';
@@ -776,7 +783,7 @@ function setupLazyReleases(repoName, repoUrl, currentFile, releaseSection, relea
     }, { rootMargin: '200px 0px' });
     io.observe(sentinel);
   };
-  window.addEventListener('scroll', observeReleases, { once: true, passive: true });
+  observeReleases();
 }
 
 async function loadRepoView(repoName, fileName) {
