@@ -241,7 +241,7 @@ npm install
 npm run build
 ```
 
-Or via GitHub Actions: trigger the `Build & Tag Release` workflow manually. It regenerates `repo-tree.min.js`, `snapshot.min.mjs` and the `highlights/` assets, commits them, creates the tag and a GitHub Release with `Repo-Tree-Template.zip`, `Highlights.zip`, the bundle and the standalone snapshot generator.
+Or via GitHub Actions: run the `Build & Tag Release` workflow manually, or push a tag matching `v*.*.*` (e.g. `v0.2.4`). The workflow runs tests and the build, bundles the assets, and creates a GitHub Release with `Repo-Tree-Template.zip`, `Highlights.zip`, the bundle and the standalone snapshot generator. Manual dispatch also commits regenerated artifacts and creates/pushes the tag; tag pushes already contain the artifacts and tag, so the workflow only publishes the release.
 
 > **Release note:** the tag must match `package.json`'s version (language/theme assets are served from the same CDN tag as the bundle). `npm run build` keeps the CDN version pins in `template/index.html`, `pages/index.html` and the README in sync with `package.json` automatically. The workflow commits `repo-tree.min.js` + `snapshot.min.mjs` + `highlights/` itself - no need to pre-commit them.
 
